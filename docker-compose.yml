@@ -1,0 +1,211 @@
+# TaskFlow local stack. Usage: see README.md (Quick start).
+# Only the frontend (3000) and API gateway (8080) are published, both on
+# 127.0.0.1. PostgreSQL, Redis and internal services are reachable only on
+# the private Compose networks.
+name: taskflow
+
+x-node-service: &node-service
+  restart: unless-stopped
+  stop_grace_period: 30s
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-taskflow_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?run "npm run env:generate" to create .env}
+      POSTGRES_DB: postgres
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      TASK_DB_PASSWORD: ${TASK_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/postgres-init:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    stop_grace_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    # AOF persistence so queued jobs survive a restart; noeviction because
+    # BullMQ data must never be evicted silently.
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
+    volumes:
+      - redis-data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+
+  database-migrations:
+    build:
+      context: .
+      dockerfile: scripts/migrations/Dockerfile
+    image: taskflow/database-migrations:local
+    restart: "no"
+    environment:
+      AUTH_DATABASE_URL: postgresql://taskflow_auth:${AUTH_DB_PASSWORD}@postgres:5432/taskflow_auth?schema=public
+      TASK_DATABASE_URL: postgresql://taskflow_tasks:${TASK_DB_PASSWORD}@postgres:5432/taskflow_tasks?schema=public
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+
+  auth-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    image: taskflow/auth-service:local
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://taskflow_auth:${AUTH_DB_PASSWORD}@postgres:5432/taskflow_auth?schema=public&connection_limit=10
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-7}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    depends_on:
+      database-migrations:
+        condition: service_completed_successfully
+    networks: [data, backend]
+
+  task-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/task-service/Dockerfile
+    image: taskflow/task-service:local
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://taskflow_tasks:${TASK_DB_PASSWORD}@postgres:5432/taskflow_tasks?schema=public&connection_limit=15
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      TASK_MAX_ATTEMPTS: ${TASK_MAX_ATTEMPTS:-3}
+      ALLOW_FAULT_INJECTION: ${ALLOW_FAULT_INJECTION:-true}
+    depends_on:
+      database-migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [data, backend]
+
+  worker-service:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/worker-service/Dockerfile
+    image: taskflow/worker-service:local
+    # No container_name and no published ports, so `--scale worker-service=N` works.
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      TASK_SERVICE_URL: http://task-service:4002
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:?}
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      SHUTDOWN_TIMEOUT_MS: 25000
+    depends_on:
+      redis:
+        condition: service_healthy
+      task-service:
+        condition: service_healthy
+    networks: [data, backend]
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  api-gateway:
+    <<: *node-service
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    image: taskflow/api-gateway:local
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      AUTH_SERVICE_URL: http://auth-service:4001
+      TASK_SERVICE_URL: http://task-service:4002
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-600}
+      AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-20}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      task-service:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks: [backend, edge, data]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: services/frontend/Dockerfile
+    image: taskflow/frontend:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+    networks: [edge]
+
+networks:
+  # Gateway <-> frontend
+  edge:
+  # Gateway <-> internal services
+  backend:
+    internal: true
+  # Services <-> PostgreSQL / Redis
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
