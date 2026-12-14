@@ -94,6 +94,25 @@ let where = await signIn('/login', { email, password });
 if (where === '/login') where = await signIn('/register', { displayName: 'UI Review', email, password, confirm: password });
 if (where === '/login' || where === '/register') throw new Error('could not sign in');
 
+// Make sure the review account has real data: submit one task of each type and wait.
+await evaluate(`(async () => {
+  const a = await (await fetch('/api/v1/auth/refresh', { method: 'POST' })).json();
+  const h = { authorization: 'Bearer ' + a.accessToken, 'content-type': 'application/json' };
+  const existing = await (await fetch('/api/v1/tasks?pageSize=1', { headers: h })).json();
+  if (existing.pagination.total > 0) return;
+  const csv = 'order_id,region,amount,shipped\\n' + Array.from({ length: 200 }, (_, i) => [i + 1, ['emea','apac','amer'][i % 3], i % 17 === 0 ? '' : (i * 3.7).toFixed(2), i % 4 !== 0].join(',')).join('\\n');
+  const bodies = [
+    { type: 'CSV_PROCESSING', name: 'orders-q3.csv', input: { csv, schema: [{ name: 'order_id', type: 'integer', required: true }, { name: 'amount', type: 'number', required: true }] } },
+    { type: 'PDF_REPORT', name: 'regional-summary', input: { title: 'Regional summary', description: 'Orders by region', columns: ['Region', 'Orders', 'Revenue'], rows: [['emea', 67, 24120.5], ['apac', 67, 24368.2], ['amer', 66, 24050.1]], summary: [{ label: 'Total orders', value: '200' }] } },
+    { type: 'DATA_COMPRESSION', name: 'event-log', input: { content: JSON.stringify(Array.from({ length: 2000 }, (_, i) => ({ i, level: 'info', msg: 'request served' }))), contentType: 'application/json', level: 9 } },
+    { type: 'CPU_BENCHMARK', name: 'sieve-2m', input: { algorithm: 'prime-sieve', size: 2000000, iterations: 3 } },
+    { type: 'CPU_BENCHMARK', name: 'flaky-benchmark', input: { algorithm: 'matrix-multiply', size: 120, failFirstAttempts: 1 } },
+    { type: 'CSV_PROCESSING', name: 'broken-upload.csv', input: { csv: 'a,b\\n1,"unterminated\\n2,3' } },
+  ];
+  for (const b of bodies) await fetch('/api/v1/tasks', { method: 'POST', headers: { ...h, 'idempotency-key': 'ui-review-' + b.name }, body: JSON.stringify(b) });
+})()`);
+await sleep(15000);
+
 const pages = [
   ['02-overview', '/'],
   ['03-tasks', '/tasks'],
@@ -109,10 +128,14 @@ for (const theme of ['dark', 'light']) {
     await shot(`${name}-${theme}-desktop`);
   }
   // A completed task detail page, if one exists.
-  const taskId = await evaluate(`fetch('/api/v1/auth/refresh',{method:'POST'}).then(r=>r.json()).then(a=>fetch('/api/v1/tasks?pageSize=1&status=COMPLETED',{headers:{authorization:'Bearer '+a.accessToken}})).then(r=>r.json()).then(j=>j.data[0]?.id ?? null)`);
+  const taskId = await evaluate(`fetch('/api/v1/auth/refresh',{method:'POST'}).then(r=>r.json()).then(a=>fetch('/api/v1/tasks?pageSize=1&status=COMPLETED&type=CSV_PROCESSING',{headers:{authorization:'Bearer '+a.accessToken}})).then(r=>r.json()).then(j=>j.data[0]?.id ?? null)`);
   if (taskId) {
     await go(`${UI}/tasks/${taskId}`, 3500);
     await shot(`04-task-detail-${theme}-desktop`);
+    // Result tab
+    await evaluate(`[...document.querySelectorAll('[role=tab]')].find(t => t.textContent.startsWith('Result'))?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
+    await sleep(1500);
+    await shot(`04-task-result-${theme}-desktop`);
   }
 }
 
