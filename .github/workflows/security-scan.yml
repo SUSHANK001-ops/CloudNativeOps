@@ -38,14 +38,22 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       
+      
       - name: Scan image with Trivy
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:latest
-          version: 'v0.68.2'
-          format: table
-          vuln-type: os,library
-          severity: CRITICAL,HIGH,MEDIUM
-          ignore-unfixed: true
-          exit-code: '0'
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:latest
+        run: |
+          docker pull "$IMAGE"
+
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v trivy-cache:/root/.cache/trivy \
+            aquasec/trivy:0.68.2 image \
+            --scanners vuln \
+            --format table \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --ignore-unfixed \
+            --exit-code 0 \
+            "$IMAGE"
+
 
