@@ -25,5 +25,4 @@ export const env = loadEnv({
 });
 
 export type Env = typeof env;
-export const SERVICE_NAME = 'worker-service';
-export const SERVICE_VERSION = process.env.APP_VERSION ?? '1.0.0';
+export { SERVICE_NAME, SERVICE_VERSION } from './constants';

@@ -1,5 +1,5 @@
 import { createServiceMetrics, promClient, type ServiceMetrics } from '@taskflow/shared-utils';
-import { SERVICE_NAME } from './config';
+import { SERVICE_NAME } from './constants';
 
 export interface WorkerMetrics extends ServiceMetrics {
   jobsProcessed: promClient.Counter<'queue' | 'type' | 'outcome'>;
