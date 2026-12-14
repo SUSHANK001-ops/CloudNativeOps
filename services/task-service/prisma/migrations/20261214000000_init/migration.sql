@@ -160,4 +160,3 @@ ALTER TABLE "task_results" ADD CONSTRAINT "task_results_task_id_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "outbox_events" ADD CONSTRAINT "outbox_events_aggregate_id_fkey" FOREIGN KEY ("aggregate_id") REFERENCES "tasks"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
