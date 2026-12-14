@@ -17,10 +17,10 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run prisma:generate && npm run build --workspaces --if-present",
     "build:packages": "npm run build -w @taskflow/shared-types -w @taskflow/shared-utils",
     "prisma:generate": "npm run prisma:generate -w @taskflow/auth-service -w @taskflow/task-service",
-    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build:packages && npm run prisma:generate && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "test": "npm run test --workspaces --if-present",
     "test:infra:up": "docker compose -f docker-compose.test.yml up -d --wait",
