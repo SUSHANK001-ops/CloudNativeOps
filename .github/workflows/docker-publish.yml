@@ -56,7 +56,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: file: ${{ matrix.service == 'database-migrations' && 'scripts/migrations/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
+          file: ${{ matrix.service == 'database-migrations' && 'scripts/migrations/Dockerfile' || format('services/{0}/Dockerfile', matrix.service) }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
