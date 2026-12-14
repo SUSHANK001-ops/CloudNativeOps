@@ -1,0 +1,8 @@
+{
+  "extends": "@taskflow/config/tsconfig.node.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": ["src", "tests", "vitest.config.mts"]
+}
