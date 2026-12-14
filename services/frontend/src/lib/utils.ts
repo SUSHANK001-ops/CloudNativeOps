@@ -1,3 +1,4 @@
+import { v4 as uuidv4 } from "uuid";
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge } from 'tailwind-merge';
 
@@ -19,5 +20,5 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function newIdempotencyKey(): string {
-  return `ui-${crypto.randomUUID()}`;
+  return `ui-${uuidv4()}`;
 }
