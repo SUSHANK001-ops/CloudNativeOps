@@ -1,0 +1,168 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+/* ---------------------------------------------------------------------------
+   Semantic design tokens. Components reference only these names, never raw
+   colours, so the light theme is a token swap.
+   ------------------------------------------------------------------------ */
+:root,
+[data-theme='dark'] {
+  --bg: #0c0e12;
+  --sidebar: #101318;
+  --surface: #15181e;
+  --elevated: #1d222a;
+  --border: #2a3039;
+  --border-strong: #363e4a;
+  --text: #e5e7eb;
+  --text-2: #929ba8;
+  --text-3: #687381;
+  --accent: #6e91d4;
+  --accent-fg: #0c0e12;
+  --accent-soft: rgb(110 145 212 / 0.12);
+  --success: #4dab83;
+  --warning: #d4a65c;
+  --error: #cf7272;
+  --success-soft: rgb(77 171 131 / 0.12);
+  --warning-soft: rgb(212 166 92 / 0.12);
+  --error-soft: rgb(207 114 114 / 0.12);
+  --focus: #8aa8e0;
+  --chart-grid: #222831;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+/* Light theme: same hues, darkened so text and status colours meet WCAG AA on white. */
+[data-theme='light'] {
+  --bg: #f6f7f9;
+  --sidebar: #eef0f3;
+  --surface: #ffffff;
+  --elevated: #f1f3f6;
+  --border: #dde1e7;
+  --border-strong: #c9cfd8;
+  --text: #15181e;
+  --text-2: #4a5361;
+  --text-3: #5f6874;
+  --accent: #3a62ad;
+  --accent-fg: #ffffff;
+  --accent-soft: rgb(58 98 173 / 0.09);
+  --success: #1d7752;
+  --warning: #8f6213;
+  --error: #b03a3a;
+  --success-soft: rgb(29 119 82 / 0.09);
+  --warning-soft: rgb(143 98 19 / 0.1);
+  --error-soft: rgb(176 58 58 / 0.08);
+  --focus: #3a62ad;
+  --chart-grid: #e7eaee;
+  --shadow: 0 8px 24px rgb(16 24 40 / 0.1);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-fg-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-error-soft: var(--error-soft);
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-title: 24px;
+  --text-metric: 28px;
+  --shadow-pop: var(--shadow);
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+  }
+  * {
+    border-color: var(--border);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Scrollbars that recede on both themes */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes tf-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes tf-shimmer {
+  from {
+    background-position: -200px 0;
+  }
+  to {
+    background-position: 200px 0;
+  }
+}
+.tf-skeleton {
+  background: linear-gradient(90deg, var(--elevated) 0, var(--border) 50%, var(--elevated) 100%);
+  background-size: 400px 100%;
+  animation: tf-shimmer 1.4s linear infinite;
+}
+.tf-pulse {
+  animation: tf-pulse 1.6s ease-in-out infinite;
+}
