@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
+import { sharedPackageAliases } from '../../vitest.shared.mts';
 
 /**
  * Integration tests run against the disposable PostgreSQL started by
@@ -6,6 +7,7 @@ import { defineConfig } from 'vitest/config';
  * development database.
  */
 export default defineConfig({
+  resolve: { alias: sharedPackageAliases },
   test: {
     globalSetup: ['./tests/global-setup.ts'],
     fileParallelism: false,

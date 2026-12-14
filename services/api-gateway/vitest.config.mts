@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { sharedPackageAliases } from '../../vitest.shared.mts';
 
 /** Upstream URLs are placeholders; tests start stub upstreams on random ports and override them. */
 export default defineConfig({
+  resolve: { alias: sharedPackageAliases },
   test: {
     fileParallelism: false,
     testTimeout: 15_000,

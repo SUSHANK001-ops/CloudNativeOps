@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { sharedPackageAliases } from '../../vitest.shared.mts';
 
 /** Runs against the disposable PostgreSQL and Redis from docker-compose.test.yml. */
 export default defineConfig({
+  resolve: { alias: sharedPackageAliases },
   test: {
     globalSetup: ['./tests/global-setup.ts'],
     fileParallelism: false,
