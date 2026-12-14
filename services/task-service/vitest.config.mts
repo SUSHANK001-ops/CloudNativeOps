@@ -1,5 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { sharedPackageAliases } from '../../vitest.shared.mts';
+
+/** Resolve the shared packages from source so tests need no prior build. */
+const sharedPackageAliases = {
+  '@taskflow/shared-types': fileURLToPath(new URL('../../packages/shared-types/src/index.ts', import.meta.url)),
+  '@taskflow/shared-utils': fileURLToPath(new URL('../../packages/shared-utils/src/index.ts', import.meta.url)),
+};
 
 /** Runs against the disposable PostgreSQL and Redis from docker-compose.test.yml. */
 export default defineConfig({
