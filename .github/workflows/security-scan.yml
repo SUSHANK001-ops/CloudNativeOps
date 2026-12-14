@@ -1,0 +1,48 @@
+
+name: Container Security Scan
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Publish Docker Images"]
+    types: [completed]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  scan:
+    name: Scan ${{ matrix.service }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - frontend
+          - api-gateway
+          - auth-service
+          - task-service
+          - worker-service
+
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:latest
+          format: table
+          vuln-type: os,library
+          severity: CRITICAL,HIGH,MEDIUM
+          ignore-unfixed: true
+          exit-code: '0'
