@@ -29,7 +29,7 @@ RUN npm run build -w @taskflow/shared-types -w @taskflow/shared-utils \
  && npm run build -w @taskflow/task-service
 
 FROM manifests AS prod-deps
-RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/task-service --omit=dev --ignore-scripts --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/task-service --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=4002

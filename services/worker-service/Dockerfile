@@ -28,7 +28,7 @@ COPY services/worker-service services/worker-service
 RUN npm run build -w @taskflow/shared-types -w @taskflow/shared-utils -w @taskflow/worker-service
 
 FROM manifests AS prod-deps
-RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/worker-service --omit=dev --ignore-scripts --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/worker-service --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=4003

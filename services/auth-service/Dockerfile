@@ -32,7 +32,7 @@ RUN npm run build -w @taskflow/shared-types -w @taskflow/shared-utils \
 
 # ---- production dependencies only
 FROM manifests AS prod-deps
-RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --omit=dev --ignore-scripts --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund
 
 # ---- runtime
 FROM base AS runtime
