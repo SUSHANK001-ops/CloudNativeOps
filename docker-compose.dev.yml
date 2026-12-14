@@ -1,0 +1,54 @@
+# Development override: hot reload for backend services and the frontend.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Source is bind-mounted and run with `tsx watch` / Vite. Shared packages are
+# resolved from source through the build stage's node_modules. PostgreSQL and
+# Redis are published on loopback ports for local tools (psql, redis-cli).
+
+x-dev-node: &dev-node
+  read_only: false
+  user: root
+  environment: &dev-env
+    NODE_ENV: development
+    LOG_PRETTY: "true"
+    LOG_LEVEL: debug
+  volumes: &dev-volumes
+    - ./packages:/app/packages
+    - ./services:/app/services
+    - /app/services/auth-service/generated
+    - /app/services/task-service/generated
+
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:55432:5432"
+  redis:
+    ports:
+      - "127.0.0.1:56379:6379"
+
+  auth-service:
+    <<: *dev-node
+    build:
+      target: build
+    working_dir: /app/services/auth-service
+    command: ["sh", "-c", "npm run build -w @taskflow/shared-types -w @taskflow/shared-utils --prefix /app && npx prisma generate && npx tsx watch src/main.ts"]
+
+  task-service:
+    <<: *dev-node
+    build:
+      target: build
+    working_dir: /app/services/task-service
+    command: ["sh", "-c", "npm run build -w @taskflow/shared-types -w @taskflow/shared-utils --prefix /app && npx prisma generate && npx tsx watch src/main.ts"]
+
+  worker-service:
+    <<: *dev-node
+    build:
+      target: build
+    working_dir: /app/services/worker-service
+    command: ["sh", "-c", "npm run build -w @taskflow/shared-types -w @taskflow/shared-utils --prefix /app && npx tsx watch src/main.ts"]
+
+  api-gateway:
+    <<: *dev-node
+    build:
+      target: build
+    working_dir: /app/services/api-gateway
+    command: ["sh", "-c", "npm run build -w @taskflow/shared-types -w @taskflow/shared-utils --prefix /app && npx tsx watch src/main.ts"]
