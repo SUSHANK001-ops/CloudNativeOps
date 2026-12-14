@@ -1,0 +1,58 @@
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: database-migrations
+  namespace: taskflow
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: database-migrations
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -ec
+            - |
+              until pg_isready -h postgres -p 5432; do
+                echo "Waiting for PostgreSQL..."
+                sleep 3
+              done
+      containers:
+        - name: migrations
+          image: ghcr.io/sushank001-ops/taskflow-database-migrations:latest
+          imagePullPolicy: Always
+          env:
+            - name: AUTH_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: AUTH_DB_PASSWORD
+            - name: TASK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: TASK_DB_PASSWORD
+          command:
+            - /sbin/tini
+            - --
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export AUTH_DATABASE_URL="postgresql://taskflow_auth:${AUTH_DB_PASSWORD}@postgres:5432/taskflow_auth?schema=public"
+              export TASK_DATABASE_URL="postgresql://taskflow_tasks:${TASK_DB_PASSWORD}@postgres:5432/taskflow_tasks?schema=public"
+              exec run-migrations
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
