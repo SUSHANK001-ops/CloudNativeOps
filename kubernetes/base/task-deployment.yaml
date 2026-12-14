@@ -1,0 +1,75 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: task-service
+  namespace: taskflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: task-service
+  template:
+    metadata:
+      labels:
+        app: task-service
+    spec:
+      containers:
+        - name: task-service
+          image: ghcr.io/sushank001-ops/taskflow-task-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 4002
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: LOG_LEVEL
+              value: info
+            - name: TASK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: TASK_DB_PASSWORD
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: REDIS_PASSWORD
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: INTERNAL_SERVICE_TOKEN
+            - name: TASK_MAX_ATTEMPTS
+              value: "3"
+            - name: ALLOW_FAULT_INJECTION
+              value: "false"
+          command:
+            - /sbin/tini
+            - --
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export DATABASE_URL="postgresql://taskflow_tasks:${TASK_DB_PASSWORD}@postgres:5432/taskflow_tasks?schema=public&connection_limit=15"
+              export REDIS_URL="redis://:${REDIS_PASSWORD}@redis:6379/0"
+              exec node dist/main.js
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 4002
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

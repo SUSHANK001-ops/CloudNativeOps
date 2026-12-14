@@ -1,0 +1,77 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-service
+  namespace: taskflow
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: worker-service
+  template:
+    metadata:
+      labels:
+        app: worker-service
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: worker-service
+          image: ghcr.io/sushank001-ops/taskflow-worker-service:latest
+          imagePullPolicy: Always
+          ports:
+            - name: health
+              containerPort: 4003
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: LOG_LEVEL
+              value: info
+            - name: WORKER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: REDIS_PASSWORD
+            - name: INTERNAL_SERVICE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: INTERNAL_SERVICE_TOKEN
+            - name: TASK_SERVICE_URL
+              value: http://task-service:4002
+            - name: WORKER_CONCURRENCY
+              value: "2"
+            - name: SHUTDOWN_TIMEOUT_MS
+              value: "25000"
+          command:
+            - /sbin/tini
+            - --
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export REDIS_URL="redis://:${REDIS_PASSWORD}@redis:6379/0"
+              exec node dist/main.js
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 4003
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4003
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

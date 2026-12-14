@@ -1,0 +1,78 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: taskflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+    spec:
+      containers:
+        - name: api-gateway
+          image: ghcr.io/sushank001-ops/taskflow-api-gateway:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: LOG_LEVEL
+              value: info
+            - name: AUTH_SERVICE_URL
+              value: http://auth-service:4001
+            - name: TASK_SERVICE_URL
+              value: http://task-service:4002
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: REDIS_PASSWORD
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: taskflow-secrets
+                  key: JWT_ACCESS_SECRET
+            - name: CORS_ORIGINS
+              value: http://localhost:3000
+            - name: TRUST_PROXY_HOPS
+              value: "1"
+            - name: RATE_LIMIT_MAX
+              value: "600"
+            - name: AUTH_RATE_LIMIT_MAX
+              value: "20"
+          command:
+            - /sbin/tini
+            - --
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              export REDIS_URL="redis://:${REDIS_PASSWORD}@redis:6379/0"
+              exec node dist/main.js
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

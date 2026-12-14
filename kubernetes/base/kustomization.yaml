@@ -13,6 +13,13 @@ resources:
   - auth-deployment.yaml
   - auth-service.yaml
   - database-migrations-job.yaml
+  - task-deployment.yaml
+  - task-service.yaml
+  - worker-deployment.yaml
+  - api-gateway-deployment.yaml
+  - api-gateway-service.yaml
+  - frontend-deployment.yaml
+  - frontend-service.yaml
 
 configMapGenerator:
   - name: postgres-init

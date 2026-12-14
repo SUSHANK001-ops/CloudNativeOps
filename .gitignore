@@ -29,3 +29,8 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+
+# Kubernetes credentials
+kubernetes/**/secrets.yaml
+kubernetes/**/secrets.local.yaml
