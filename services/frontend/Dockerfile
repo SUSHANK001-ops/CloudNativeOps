@@ -14,6 +14,7 @@ COPY services/worker-service/package.json services/worker-service/
 COPY services/api-gateway/package.json services/api-gateway/
 COPY services/frontend/package.json services/frontend/
 RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/frontend --include-workspace-root=false --no-audit --no-fund
+COPY packages/config packages/config
 COPY packages/shared-types packages/shared-types
 COPY services/frontend services/frontend
 RUN npm run build -w @taskflow/frontend
