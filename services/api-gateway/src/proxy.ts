@@ -20,7 +20,6 @@ export function createUpstreamProxy(options: {
     changeOrigin: true,
     xfwd: true,
     proxyTimeout: options.timeoutMs,
-    timeout: options.timeoutMs,
     pathFilter: (path) => prefixes.some((p) => path === p || path.startsWith(`${p}/`)),
     pathRewrite: (path) => {
       const route = options.routes.find((r) => path === r.prefix || path.startsWith(`${r.prefix}/`) || path.startsWith(`${r.prefix}?`));
@@ -31,9 +30,14 @@ export function createUpstreamProxy(options: {
         // Clients must never be able to impersonate an internal caller.
         proxyReq.removeHeader(INTERNAL_TOKEN_HEADER);
         proxyReq.setHeader(REQUEST_ID_HEADER, (req as Request).requestId);
+        (req as Request & { proxyStartedAt?: number }).proxyStartedAt = Date.now();
       },
       error: (err, req, res) => {
-        const timedOut = /timeout|ETIMEDOUT|socket hang up/i.test((err as NodeJS.ErrnoException).code ?? err.message);
+        // On proxyTimeout the request is aborted and surfaces as a reset, so detect it by elapsed time.
+        const started = (req as Request & { proxyStartedAt?: number }).proxyStartedAt;
+        const timedOut =
+          /timeout|ETIMEDOUT/i.test((err as NodeJS.ErrnoException).code ?? err.message) ||
+          (started !== undefined && Date.now() - started >= options.timeoutMs - 50);
         options.upstreamErrors.inc({ upstream: options.upstreamName, reason: timedOut ? 'timeout' : 'unavailable' });
         options.logger.warn({ err: err.message, upstream: options.upstreamName, requestId: (req as Request).requestId }, 'Upstream request failed');
         const response = res as ServerResponse<IncomingMessage>;
