@@ -27,7 +27,7 @@ COPY services/frontend/package.json services/frontend/
 
 RUN --mount=type=cache,target=/root/.npm \
     npm ci -w @taskflow/frontend \
-    --include-workspace-root=false \
+    --include-workspace-root \
     --no-audit --no-fund
 
 COPY packages/config packages/config

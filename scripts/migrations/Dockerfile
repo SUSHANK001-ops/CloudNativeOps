@@ -17,7 +17,7 @@ COPY services/worker-service/package.json services/worker-service/
 COPY services/api-gateway/package.json services/api-gateway/
 COPY services/frontend/package.json services/frontend/
 # Only the Prisma CLI and its engines are needed.
-RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --include-workspace-root=false --no-audit --no-fund \
+RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --include-workspace-root --no-audit --no-fund \
  && chown -R node:node /app/node_modules
 COPY services/auth-service/prisma services/auth-service/prisma
 COPY services/task-service/prisma services/task-service/prisma

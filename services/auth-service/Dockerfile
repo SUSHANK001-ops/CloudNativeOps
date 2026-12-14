@@ -32,7 +32,7 @@ RUN npm run build -w @taskflow/shared-types -w @taskflow/shared-utils \
 
 # ---- production dependencies only
 FROM manifests AS prod-deps
-RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund \
+RUN --mount=type=cache,target=/root/.npm npm ci -w @taskflow/auth-service --include-workspace-root --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund \
  # @prisma/client declares the Prisma CLI and TypeScript as peer dependencies, which npm
  # installs even with --omit=peer. The runtime needs only the generated client, so remove them.
  && rm -rf node_modules/prisma node_modules/@prisma/engines node_modules/@prisma/config node_modules/@prisma/fetch-engine node_modules/@prisma/get-platform node_modules/typescript node_modules/effect node_modules/fast-check node_modules/c12 node_modules/jiti
