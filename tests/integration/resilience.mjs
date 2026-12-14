@@ -100,17 +100,39 @@ await check('a job survives SIGKILL of the worker running it', async () => {
 });
 
 await check('a worker drains its job on SIGTERM before exiting', async () => {
-  const task = await s.submit(longJob('sigterm'));
+  // Must finish well inside SHUTDOWN_TIMEOUT_MS (25 s) on one core.
+  const task = await s.submit({ type: 'CPU_BENCHMARK', name: 'sigterm', input: { algorithm: 'sha256-chain', size: 1000000, iterations: 2 } });
   const running = await waitUntilProcessing(task.id);
   const victim = containerOf(running.workerId);
   assert.ok(victim, `no container for ${running.workerId}`);
+  const stopStarted = Date.now();
   docker('stop', '--time', '40', victim.ID); // SIGTERM, then SIGKILL after 40 s
+  const stopSeconds = Math.round((Date.now() - stopStarted) / 1000);
   const after = (await s.request('GET', `/tasks/${task.id}`)).body;
   assert.equal(after.status, 'COMPLETED', `task was ${after.status} when the worker exited`);
   assert.equal(after.workerId, running.workerId, 'the draining worker should have finished its own job');
   assert.equal(after.attemptCount, 1);
   const exit = docker('inspect', '--format', '{{.State.ExitCode}}', victim.ID);
   assert.equal(exit, '0', `worker exited with code ${exit}`);
+  const logs = execFileSync('docker', ['logs', victim.ID], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  assert.match(logs, /"forced":false/, 'drain should complete without forcing');
+  console.log(`       job finished during drain; container stopped in ${stopSeconds} s`);
+  compose('up', '-d', '--no-deps', '--scale', 'worker-service=3', 'worker-service');
+  await waitForHealthyWorkers(3);
+});
+
+await check('a job that outlives the drain window is aborted and re-run elsewhere', async () => {
+  const task = await s.submit(longJob('drain-timeout'));
+  const running = await waitUntilProcessing(task.id);
+  const victim = containerOf(running.workerId);
+  docker('stop', '--time', '40', victim.ID);
+  const done = await s.waitFor(task.id, ['COMPLETED', 'FAILED'], 180_000);
+  assert.equal(done.status, 'COMPLETED', done.errorMessage);
+  const attempts = (await s.request('GET', `/tasks/${task.id}/attempts`)).body.data;
+  assert.equal(attempts[0].errorCode, 'WORKER_SHUTDOWN');
+  assert.equal(attempts.at(-1).status, 'SUCCEEDED');
+  assert.notEqual(attempts.at(-1).workerId, running.workerId);
+  assert.equal(psqlTasks(`SELECT count(*) FROM task_results WHERE task_id = '${task.id}'`), '1');
   compose('up', '-d', '--no-deps', '--scale', 'worker-service=3', 'worker-service');
   await waitForHealthyWorkers(3);
 });
