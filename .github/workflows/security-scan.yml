@@ -41,7 +41,7 @@ jobs:
       
       - name: Scan image with Trivy
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/taskflow-${{ matrix.service }}:latest
+          IMAGE: ghcr.io/sushank001-ops/taskflow-${{ matrix.service }}:latest
         run: |
           docker pull "$IMAGE"
 
