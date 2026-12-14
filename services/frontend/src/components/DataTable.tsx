@@ -31,8 +31,10 @@ export function DataTable<T>({
   className?: string;
 }) {
   const rows = table.getRowModel().rows;
+  const showEmpty = !loading && rows.length === 0;
   return (
-    <div className={cn('overflow-x-auto', className)}>
+    <div className={className}>
+    <div className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
           {table.getHeaderGroups().map((hg) => (
@@ -74,11 +76,7 @@ export function DataTable<T>({
                 <LoadingSkeleton rows={6} />
               </td>
             </tr>
-          ) : rows.length === 0 ? (
-            <tr>
-              <td colSpan={table.getAllLeafColumns().length}>{empty}</td>
-            </tr>
-          ) : (
+          ) : rows.length === 0 ? null : (
             rows.map((row) => (
               <tr
                 key={row.id}
@@ -98,6 +96,9 @@ export function DataTable<T>({
           )}
         </tbody>
       </table>
+    </div>
+    {/* Rendered outside the scroll area so it stays centred in the viewport on narrow screens. */}
+    {showEmpty ? empty : null}
     </div>
   );
 }

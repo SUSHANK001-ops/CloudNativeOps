@@ -149,7 +149,7 @@ export function MetricsPage() {
           error={workers.error}
           empty={!workers.data?.data.length}
         >
-          <BarChart data={(workers.data?.data ?? []).map((w) => ({ ...w, label: w.workerId.slice(0, 14) }))} barGap={2}>
+          <BarChart data={(workers.data?.data ?? []).map((w) => ({ ...w, label: w.workerId.slice(0, 14) }))} barGap={2} maxBarSize={56}>
             <CartesianGrid {...chartTheme.grid} />
             <XAxis dataKey="label" interval={0} {...chartTheme.axis} />
             <YAxis allowDecimals={false} width={32} {...chartTheme.axis} />
