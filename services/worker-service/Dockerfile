@@ -4,6 +4,8 @@
 
 FROM node:24-alpine AS base
 RUN apk add --no-cache tini
+# Tolerate slow or flaky registry connections during builds.
+ENV npm_config_fetch_retries=8 npm_config_fetch_retry_mintimeout=10000 npm_config_fetch_retry_maxtimeout=120000 npm_config_fetch_timeout=300000 npm_config_maxsockets=8
 WORKDIR /app
 
 FROM base AS manifests
