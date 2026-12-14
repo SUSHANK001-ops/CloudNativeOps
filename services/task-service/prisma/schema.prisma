@@ -1,0 +1,166 @@
+// task-service owns this database (taskflow_tasks). Workers never connect to it;
+// they report through task-service's internal API.
+
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../generated/prisma"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TaskType {
+  CSV_PROCESSING
+  PDF_REPORT
+  DATA_COMPRESSION
+  CPU_BENCHMARK
+}
+
+enum TaskStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AttemptStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  ABANDONED
+}
+
+enum TaskEventType {
+  CREATED
+  ENQUEUED
+  STARTED
+  ATTEMPT_ABANDONED
+  RETRY_SCHEDULED
+  COMPLETED
+  FAILED
+  CANCELLED
+  RETRY_REQUESTED
+  REQUEUED
+  WORKER_LOST
+}
+
+/// userId references auth-service's users table by value only. There is no
+/// cross-database foreign key; ownership is enforced in application code.
+model Task {
+  id               String        @id @default(uuid()) @db.Uuid
+  userId           String        @map("user_id") @db.Uuid
+  name             String?       @db.VarChar(120)
+  type             TaskType
+  status           TaskStatus    @default(PENDING)
+  queue            String        @db.VarChar(32)
+  input            Json
+  inputSizeBytes   Int           @map("input_size_bytes")
+  idempotencyKey   String?       @map("idempotency_key") @db.VarChar(128)
+  requestHash      String?       @map("request_hash") @db.Char(64)
+  progress         Int           @default(0)
+  progressMessage  String?       @map("progress_message") @db.VarChar(200)
+  attemptCount     Int           @default(0) @map("attempt_count")
+  maxAttempts      Int           @default(3) @map("max_attempts")
+  enqueueSequence  Int           @default(1) @map("enqueue_sequence")
+  currentAttemptId String?       @map("current_attempt_id") @db.Uuid
+  workerId         String?       @map("worker_id") @db.VarChar(128)
+  errorCode        String?       @map("error_code") @db.VarChar(64)
+  errorMessage     String?       @map("error_message") @db.VarChar(2000)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  queuedAt         DateTime?     @map("queued_at") @db.Timestamptz(3)
+  startedAt        DateTime?     @map("started_at") @db.Timestamptz(3)
+  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(3)
+  durationMs       Int?          @map("duration_ms")
+  lastHeartbeatAt  DateTime?     @map("last_heartbeat_at") @db.Timestamptz(3)
+  attempts         TaskAttempt[]
+  events           TaskEvent[]
+  result           TaskResult?
+  outboxEvents     OutboxEvent[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, status])
+  @@index([status, updatedAt])
+  @@index([createdAt])
+  @@index([completedAt])
+  @@map("tasks")
+}
+
+model TaskAttempt {
+  id            String        @id @default(uuid()) @db.Uuid
+  taskId        String        @map("task_id") @db.Uuid
+  attemptNumber Int           @map("attempt_number")
+  status        AttemptStatus @default(RUNNING)
+  workerId      String        @map("worker_id") @db.VarChar(128)
+  bullJobId     String        @map("bull_job_id") @db.VarChar(128)
+  queue         String        @db.VarChar(32)
+  queuedAt      DateTime?     @map("queued_at") @db.Timestamptz(3)
+  startedAt     DateTime      @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt    DateTime?     @map("finished_at") @db.Timestamptz(3)
+  durationMs    Int?          @map("duration_ms")
+  errorCode     String?       @map("error_code") @db.VarChar(64)
+  errorMessage  String?       @map("error_message") @db.VarChar(2000)
+  task          Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, attemptNumber])
+  @@index([startedAt])
+  @@index([finishedAt])
+  @@index([workerId])
+  @@map("task_attempts")
+}
+
+model TaskEvent {
+  id        String        @id @default(uuid()) @db.Uuid
+  taskId    String        @map("task_id") @db.Uuid
+  type      TaskEventType
+  message   String        @db.VarChar(500)
+  metadata  Json?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  task      Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@index([createdAt])
+  @@map("task_events")
+}
+
+/// At most one result per task. It is written only in the transaction that
+/// moves the task to COMPLETED, so a retry can never overwrite it.
+model TaskResult {
+  id                  String   @id @default(uuid()) @db.Uuid
+  taskId              String   @unique @map("task_id") @db.Uuid
+  attemptId           String   @map("attempt_id") @db.Uuid
+  summary             Json
+  artifact            Bytes?
+  artifactContentType String?  @map("artifact_content_type") @db.VarChar(64)
+  artifactFileName    String?  @map("artifact_file_name") @db.VarChar(160)
+  artifactSizeBytes   Int?     @map("artifact_size_bytes")
+  artifactSha256      String?  @map("artifact_sha256") @db.Char(64)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  task                Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@map("task_results")
+}
+
+/// Transactional outbox. Rows are written in the same transaction as the task
+/// state change and published to BullMQ by the relay.
+model OutboxEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  aggregateId String    @map("aggregate_id") @db.Uuid
+  eventType   String    @map("event_type") @db.VarChar(64)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error") @db.VarChar(1000)
+  task        Task      @relation(fields: [aggregateId], references: [id], onDelete: Cascade)
+
+  @@index([publishedAt, availableAt])
+  @@index([aggregateId])
+  @@map("outbox_events")
+}
