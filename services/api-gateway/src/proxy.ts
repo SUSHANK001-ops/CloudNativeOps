@@ -13,7 +13,7 @@ export function createUpstreamProxy(options: {
   logger: Logger;
   upstreamErrors: promClient.Counter<'upstream' | 'reason'>;
   upstreamName: string;
-}): RequestHandler {
+}): RequestHandler<Request, ServerResponse> {
   const prefixes = options.routes.map((r) => r.prefix);
   return createProxyMiddleware<Request, ServerResponse>({
     target: options.target,
