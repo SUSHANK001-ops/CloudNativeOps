@@ -23,7 +23,7 @@ export default tseslint.config(
     rules: { ...reactHooks.configs.recommended.rules },
   },
   {
-    files: ['tests/**/*.ts', 'scripts/**/*.{ts,mjs}', '**/*.test.ts'],
+    files: ['tests/**/*.{ts,mjs}', 'scripts/**/*.{ts,mjs}', '**/*.test.ts'],
     rules: { 'no-console': 'off' },
   },
 );

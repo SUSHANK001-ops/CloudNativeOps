@@ -5,9 +5,11 @@ import request from 'supertest';
 import { Redis } from 'ioredis';
 import { createLogger, signAccessToken } from '@taskflow/shared-utils';
 import { routeGroup } from '../src/routes-table';
+import { env } from '../src/config';
+import { createGateway } from '../src/app';
 
-const SECRET = 'test-only-access-secret-0123456789abcdefghijkl';
-const REDIS_URL = process.env.TEST_REDIS_URL ?? 'redis://127.0.0.1:56380/3';
+const SECRET = env.JWT_ACCESS_SECRET;
+const REDIS_URL = env.REDIS_URL;
 
 interface Seen {
   method: string;
@@ -46,21 +48,9 @@ const listen = (s: http.Server) => new Promise<string>((r) => s.listen(0, '127.0
 
 beforeAll(async () => {
   const [authUrl, taskUrl] = await Promise.all([listen(authServer), listen(taskServer)]);
-  Object.assign(process.env, {
-    AUTH_SERVICE_URL: authUrl,
-    TASK_SERVICE_URL: taskUrl,
-    REDIS_URL,
-    JWT_ACCESS_SECRET: SECRET,
-    AUTH_RATE_LIMIT_MAX: '3',
-    UPSTREAM_TIMEOUT_MS: '1000',
-    MAX_BODY_BYTES: '2048',
-    LOG_LEVEL: 'silent',
-  });
   redis = new Redis(REDIS_URL, { maxRetriesPerRequest: 1 });
   await redis.flushdb();
-  const { env } = await import('../src/config');
-  const { createGateway } = await import('../src/app');
-  app = createGateway({ env, logger: createLogger({ service: 'gw-test', level: 'silent' }), redis });
+  app = createGateway({ env: { ...env, AUTH_SERVICE_URL: authUrl, TASK_SERVICE_URL: taskUrl }, logger: createLogger({ service: 'gw-test', level: 'silent' }), redis });
 });
 
 beforeEach(() => {
@@ -150,8 +140,6 @@ describe('protection', () => {
     const slowSeen: Seen[] = [];
     const slow = upstream('slow', slowSeen, 3000);
     const slowUrl = await listen(slow);
-    const { createGateway } = await import('../src/app');
-    const { env } = await import('../src/config');
     const gw = createGateway({ env: { ...env, TASK_SERVICE_URL: slowUrl }, logger: createLogger({ service: 'gw', level: 'silent' }), redis });
     const res = await request(gw).get('/api/v1/tasks').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(504);
@@ -160,8 +148,6 @@ describe('protection', () => {
   });
 
   it('returns 502 when an upstream is down', async () => {
-    const { createGateway } = await import('../src/app');
-    const { env } = await import('../src/config');
     const gw = createGateway({ env: { ...env, TASK_SERVICE_URL: 'http://127.0.0.1:9' }, logger: createLogger({ service: 'gw', level: 'silent' }), redis });
     const res = await request(gw).get('/api/v1/queues').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(502);

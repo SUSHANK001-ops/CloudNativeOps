@@ -61,7 +61,10 @@ export function TasksPage() {
 
   const update = (next: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(next)) (v === null || v === '' ? p.delete(k) : p.set(k, v));
+    for (const [k, v] of Object.entries(next)) {
+      if (v === null || v === '') p.delete(k);
+      else p.set(k, v);
+    }
     if (!('page' in next)) p.delete('page');
     setParams(p, { replace: true });
   };

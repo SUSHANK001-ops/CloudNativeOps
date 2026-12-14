@@ -8,7 +8,6 @@ export function loadEnv<T extends ZodRawShape>(shape: T, source: NodeJS.ProcessE
   const result = z.object(shape).safeParse(source);
   if (!result.success) {
     const problems = result.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
-    // eslint-disable-next-line no-console
     console.error(`Invalid environment configuration:\n${problems}`);
     process.exit(1);
   }
